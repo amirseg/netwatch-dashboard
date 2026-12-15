@@ -1,0 +1,1051 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Net Watchdog</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%230ca30c'/></svg>">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f3f0; --surface-1:#fcfcfb; --border:#e3e2dd; --grid:#ecebe7;
+  --text-primary:#0b0b0b; --text-secondary:#52514e; --text-muted:#7a7974;
+  --series-1:#2a78d6;
+  --dev-1:#257de0; --dev-2:#f47230; --dev-3:#00b894; --dev-4:#f2a600; --dev-other:#a3a29c;
+  --good:#0ca30c; --warning:#fab219; --serious:#ec835a; --critical:#d03b3b; --nodata:#c9c8c2;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#111110; --surface-1:#1a1a19; --border:#2e2e2c; --grid:#262624;
+  --text-primary:#f0efec; --text-secondary:#c3c2b7; --text-muted:#8f8e86;
+  --series-1:#3987e5; --nodata:#3d3d3a;
+  --dev-1:#338ced; --dev-2:#e76624; --dev-3:#00a888; --dev-4:#d28e05; --dev-other:#6b6a65;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text-primary);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:20px;margin:0;font-weight:650;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-weight:600;font-size:13px;border:1px solid var(--border);background:var(--surface-1)}
+.dot{width:8px;height:8px;border-radius:50%}
+.spacer{flex:1}
+button,.seg button{font:inherit;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.restart{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.restart:empty{display:none}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--text-primary);color:var(--surface-1)}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px}
+.card h2{font-size:13px;font-weight:600;color:var(--text-secondary);margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.tile{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:12px}
+.tile .k{font-size:12px;color:var(--text-secondary)}
+.tile .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;margin-top:2px}
+.tile .s{font-size:12px;color:var(--text-muted)}
+.lane-row{display:grid;grid-template-columns:var(--lname,124px) 1fr var(--lpct,56px);align-items:center;gap:8px;margin:6px 0}
+.lane-row .name{color:var(--text-secondary);font-size:13px}
+.lane-row .pct{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+svg{display:block;width:100%;overflow:visible}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:12px;height:8px;border-radius:2px;display:inline-block}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.chart h3{font-size:13px;margin:0 0 2px;font-weight:600}
+.chart .sub{font-size:12px;color:var(--text-muted);margin-bottom:6px}
+.chart .now{float:right;font-weight:650;font-variant-numeric:tabular-nums}
+.axis{fill:var(--text-muted);font-size:10px}
+#readout{position:fixed;pointer-events:none;z-index:9;background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:8px 10px;
+  box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:12px;min-width:180px;display:none}
+#readout .t{color:var(--text-secondary);margin-bottom:4px}
+#readout .r{display:flex;justify-content:space-between;gap:12px}
+#readout .r b{font-variant-numeric:tabular-nums}
+#readout .r span{color:var(--text-secondary)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--text-secondary);font-weight:600;font-size:12px}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.badge{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+.muted{color:var(--text-muted)}
+#login{max-width:360px;margin:18vh auto;text-align:center}
+#login p{color:var(--text-secondary)}
+#login label{display:block;text-align:left;font-size:12px;color:var(--text-secondary);margin:10px 0}
+#login input{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary)}
+.hidden{display:none!important}
+@media (max-width:520px){:root{--lname:74px;--lpct:42px} main{padding:12px} .tile .v{font-size:19px}}
+.err{color:var(--critical)}
+</style>
+</head>
+<body>
+<form id="login" class="hidden" autocomplete="off">
+  <h1>Net Watchdog</h1>
+  <p>Private dashboard. The data lives in a private GitHub repo; enter it and a read-only token. They're kept only in this browser.</p>
+  <label>Data repo<input id="repo" placeholder="owner/repo" required spellcheck="false" autocapitalize="off"></label>
+  <label>GitHub token<input id="token" type="password" placeholder="github_pat_…" required spellcheck="false" autocapitalize="off"></label>
+  <button type="submit">Open dashboard</button>
+  <p id="loginerr" class="err"></p>
+</form>
+
+<main id="app" class="hidden">
+  <header>
+    <h1 id="title">Net Watchdog</h1>
+    <span class="pill" id="live"><span class="dot"></span><span>…</span></span>
+    <span class="spacer"></span>
+    <button id="signout" title="Forget the token on this device">Sign out</button>
+  </header>
+  <div class="seg" id="ranges" role="group" aria-label="Time range" style="margin-bottom:14px">
+    <button data-h="1" aria-pressed="true">1h</button><button data-h="6">6h</button><button data-h="24">24h</button><button data-h="168">7d</button><button data-h="720">30d</button>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Connectivity timeline</h2>
+    <div id="lanes"></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--good)"></i>OK</span>
+      <span><i class="sw" style="background:var(--critical)"></i>Down</span>
+      <span><i class="sw" style="background:var(--nodata)"></i>No data (Pi off / not checked)</span>
+      <span><b style="color:var(--critical)">M</b> modem power-cycled</span><span><b style="color:var(--serious)">A</b> AP power-cycled</span><span><b style="color:var(--warning)">W</b> Wi-Fi reconnect</span><span><b style="color:var(--text-primary)">R</b> Pi reboot</span><span><b style="color:var(--series-1)">S</b> watchdog started</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>In this range</h2>
+    <div class="tiles" id="totals"></div>
+  </div>
+
+  <div class="card hidden" id="decocard">
+    <h2>Deco mesh <span class="muted" id="decoage" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+    <div class="tiles" id="decotiles"></div>
+    <div class="restart" id="decorestart"></div>
+    <div id="decolanes" style="margin-top:12px"></div>
+    <div id="decobh" class="hidden" style="margin-top:12px">
+      <h3 style="margin:0 0 6px;font-size:13px">Backhaul between the units</h3>
+      <div id="decobhlanes"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--good)"></i>Ethernet</span>
+        <span><i class="sw" style="background:var(--warning)"></i>Wi-Fi (fallback)</span>
+        <span><i class="sw" style="background:var(--critical)"></i>Off the mesh</span>
+        <span><i class="sw" style="background:var(--nodata)"></i>No data</span>
+      </div>
+      <div class="charts" id="decobhcharts" style="margin-top:10px"></div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">How each satellite reaches the main unit, read every few minutes. At each read the Pi also pings each satellite 5 times through that link: high delay or loss means the link can't carry traffic well. The % is the share of time on Ethernet.</p>
+    </div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">What the main Deco reports about itself, read by the Pi from its local API every few minutes. Gray: the Pi couldn't read the Deco (it was off, rebooting, or the Pi had no Wi-Fi).</p>
+    <details style="margin-top:10px"><summary>Clients online now (<span id="decon">0</span>)</summary>
+      <table><thead><tr><th>Name</th><th>IP</th><th>Band</th><th>Via</th><th class="num">↓ now</th><th class="num">↑ now</th></tr></thead><tbody id="decoclients"></tbody></table>
+    </details>
+    <div id="traffic" class="hidden" style="margin-top:14px">
+      <h3 style="font-size:13px;margin:0 0 2px;font-weight:600">Traffic per device <span class="muted" id="trafficage" style="font-weight:400"></span></h3>
+      <div class="legend" id="trafficlegend" style="margin:6px 0 8px"></div>
+      <div class="charts" id="trafficcharts"></div>
+      <table style="margin-top:10px"><thead><tr><th>Device</th><th class="num">Downloaded</th><th style="width:28%"></th><th class="num">Uploaded</th><th class="num">Peak ↓</th><th class="num">Busy</th></tr></thead><tbody id="traffictable"></tbody></table>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">The Deco reports each device's live rate, not byte totals, so the Pi samples it every 30–60 s. Totals are estimates (rate × time between samples) and miss bursts shorter than a sample. Busy = share of samples above 100 kbit/s. Colours stay with a device; the rest is folded into Other.</p>
+    </div>
+    <details style="margin-top:6px" id="decolog"><summary>Deco system log</summary>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
+        <input type="date" id="decologday" style="font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary)">
+        <input type="search" id="decologq" placeholder="filter, e.g. wan or a MAC" style="flex:1;min-width:160px;font:inherit;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary)">
+        <span class="muted" id="decologmsg"></span>
+      </div>
+      <pre id="decologtext" style="max-height:420px;overflow:auto;font-size:11px;line-height:1.45;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;margin:0;white-space:pre-wrap;word-break:break-all"></pre>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">The Deco keeps only about 2 hours, so the Pi copies it every few minutes. Routine band-steering, cron and DHCP-detail lines are left out, and a line repeated within one copy is shown once with "(xN)"; times are corrected to real local time.</p>
+    </details>
+  </div>
+
+  <div class="card hidden" id="hbcard">
+    <h2>HOT Box cable line <span class="muted" id="hbage" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+    <div class="tiles" id="hbtiles"></div>
+    <div class="restart"><button data-reboot="hotbox" data-label="the HOT Box" data-warn="The internet is down for about 3 minutes.">Restart HOT Box</button><span class="muted"></span></div>
+    <p id="hbbad" class="hidden" style="margin:10px 0 0;font-size:13px;color:var(--serious)"></p>
+    <div id="hblanes" style="margin-top:12px"></div>
+    <div class="charts" id="hbcharts" style="margin-top:10px"></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">What the HOT Box (cable modem) reports, read by the Pi from its admin pages every 5–10 minutes. Healthy: every channel locked, downstream power within ±15 dBmV, SNR 33 dB or more, upstream 35–51 dBmV (dashed lines). Rising upstream power is the early sign of a line fault: the modem turns up its transmitter when HOT's end hears it badly. Uncorrectable errors are data lost on the cable; bursts usually mean noise on the line. Gray: the Pi couldn't read the box.</p>
+    <details style="margin-top:10px"><summary>Channels now</summary>
+      <table><thead><tr><th>Dir</th><th>Ch</th><th>Lock</th><th>MHz</th><th>Power</th><th>SNR</th><th>Corrected</th><th>Uncorrectable</th></tr></thead><tbody id="hbchannels"></tbody></table>
+    </details>
+    <details style="margin-top:6px" id="hblog"><summary>Modem event log</summary>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
+        <input type="date" id="hblogday" style="font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary)">
+        <span class="muted" id="hblogmsg"></span>
+      </div>
+      <pre id="hblogtext" style="max-height:420px;overflow:auto;font-size:11px;line-height:1.45;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;margin:0;white-space:pre-wrap;word-break:break-all"></pre>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">The cable modem's own DOCSIS log. T3/T4 time-outs mean the modem lost contact with HOT's equipment upstream; "Honoring MDD" / "Missing BP" lines appear when it (re)registers. Times are real local time.</p>
+    </details>
+  </div>
+
+  <div class="charts" id="charts"></div>
+
+  <div class="card" style="margin-top:14px" id="speedcard">
+    <h2>Speed tests</h2>
+    <div class="tiles" id="speedtiles"></div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 4px">
+      <button id="speedrun">Run speed test now</button><span class="muted" id="speedmsg"></span>
+    </div>
+    <p class="muted" style="font-size:12px;margin:4px 0 8px">Measured by the Pi over its own 2.4 GHz Wi-Fi to Cloudflare, so it's a baseline for spotting changes, not your line's full speed.</p>
+    <table><thead><tr><th>When</th><th>Down</th><th>Up</th><th>Ping</th><th>Detail</th></tr></thead><tbody id="speedrows"></tbody></table>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Events</h2>
+    <table><thead><tr><th>When</th><th>What</th><th>Detail</th></tr></thead><tbody id="events"></tbody></table>
+  </div>
+  <p class="muted" id="foot"></p>
+</main>
+<div id="readout"></div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); kids.forEach(k => e.append(k)); return e; };
+const SVGNS = "http://www.w3.org/2000/svg";
+const sv = (tag, attrs = {}) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+// ---- data source: private GitHub repo via the REST API (token kept in localStorage only)
+const LS = "netwatch", CACHE = "netwatch-days-v1";
+// ?demo on localhost reads ./demo/ (made by tests/make_demo.py) instead of GitHub
+const DEMO = new URLSearchParams(location.search).has("demo") && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+let cred = DEMO ? { repo: "demo", token: "" } : JSON.parse(localStorage.getItem(LS) || "null");
+async function gh(path, { cacheable = false } = {}) {
+  const url = DEMO ? `demo/${path}` : `https://api.github.com/repos/${cred.repo}/contents/${path}`;
+  const cache = cacheable && "caches" in self ? await caches.open(CACHE) : null;
+  if (cache) { const hit = await cache.match(url); if (hit) return hit.text(); }
+  const r = DEMO ? await fetch(url, { cache: "no-store" }) : await fetch(url, { cache: "no-store", headers: { Authorization: `Bearer ${cred.token}`, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28" } });
+  if (r.status === 404) return null;
+  if (r.status === 401 || r.status === 403) throw Object.assign(new Error("auth"), { status: r.status });
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  const text = await r.text();
+  if (cache) await cache.put(url, new Response(text));
+  return text;
+}
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  cred = { repo: $("repo").value.trim().replace(/^https:\/\/github.com\//, "").replace(/\/$/, ""), token: $("token").value.trim() };
+  $("loginerr").textContent = "Checking…";
+  try { if (await gh("status.json") == null) throw new Error("Can't find that repo with this token. Check the repo name and that the token has access to it."); localStorage.setItem(LS, JSON.stringify(cred)); $("loginerr").textContent = ""; start(); }
+  catch (err) { $("loginerr").textContent = err.status ? "That token can't read this repo. It needs read access to its Contents." : err.message; cred = null; }
+};
+$("signout").onclick = async () => { localStorage.removeItem(LS); if ("caches" in self) await caches.delete(CACHE); location.reload(); };
+
+let rangeH = 1, days = new Map(), events = [], speeds = [], statusDoc = null, timer = null, loadErr = "";
+let decoStatus = null, decoEvents = [], decoDays = new Map();
+let hbStatus = null, hbEvents = [], hbDays = new Map();
+let rateDays = new Map(), rateNames = {};
+document.querySelectorAll("#ranges button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#ranges button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  rangeH = +b.dataset.h; load();
+});
+let ticker = null;
+function start() {
+  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+  load();
+  clearInterval(ticker); ticker = setInterval(render, 30000);     // keeps "x min ago / next in y" current
+}
+// The Pi uploads every 5 min (netwatch-upload.timer) while it's online. Fetch again just after the next
+// upload is due, and at least every 2 min.
+const UPLOAD_EVERY = 300;
+const nextUpload = () => statusDoc ? statusDoc.t + UPLOAD_EVERY : null;
+function scheduleLoad() {
+  clearTimeout(timer);
+  const due = nextUpload(), now = Date.now() / 1000;
+  const wait = due != null && due + 40 > now ? Math.min(120, Math.max(20, due + 40 - now)) : 120;
+  timer = setTimeout(load, wait * 1000);
+}
+// when a reading taken at time t reaches this page: with the first upload after it
+function shownBy(t) {
+  if (!statusDoc) return t;
+  const k = Math.max(0, Math.ceil((t - statusDoc.t) / UPLOAD_EVERY));
+  return statusDoc.t + k * UPLOAD_EVERY;
+}
+function nextReadText(lastT, step) {
+  const now = Date.now() / 1000, next = lastT + step, shown = Math.max(next, shownBy(next));
+  if (now < next) return ` · next read ~${fmtHM(next)}, shown here ~${fmtHM(shown)}`;
+  if (now < shown + 90) return ` · next read was due ~${fmtHM(next)}, shown here ~${fmtHM(shown)}`;
+  return "";              // late: the pill / "last read" wording covers that
+}
+
+const parseLine = l => { try { const o = JSON.parse(l); return o && typeof o.t === "number" ? o : null; } catch { return null; } };
+const dayKey = t => new Date(t * 1000).toISOString().slice(0, 10);
+let loading = false;
+async function load() {
+  if (loading) return; loading = true;
+  try {
+    const now = Date.now() / 1000, since = now - rangeH * 3600 - 600;
+    const today = dayKey(now), yesterday = dayKey(now - 86400);
+    const want = []; for (let t = since; t < now + 86400; t += 86400) { const k = dayKey(t); if (k <= today && !want.includes(k)) want.push(k); }
+    const [st, ev, sp, dst, dev, hst, hev, rnames, ...txts] = await Promise.all([gh("status.json"), gh("events.jsonl"), gh("speedtests.jsonl"),
+      gh("deco/status.json"), gh("deco/events.jsonl"), gh("hotbox/status.json"), gh("hotbox/events.jsonl"), gh("deco/rates/names.json"),
+      ...want.map(k => gh(`samples/${k}.jsonl`, { cacheable: k < yesterday })),
+      ...want.map(k => gh(`deco/${k}.jsonl`, { cacheable: k < yesterday })),
+      ...want.map(k => gh(`hotbox/${k}.jsonl`, { cacheable: k < yesterday })),
+      ...want.map(k => gh(`deco/rates/${k}.jsonl`, { cacheable: k < yesterday }))]);
+    rateNames = rnames ? JSON.parse(rnames) : {};
+    want.forEach((k, i) => { const d = txts[3 * want.length + i]; if (d != null) rateDays.set(k, d.split("\n").map(parseLine).filter(Boolean)); });
+    decoStatus = dst ? JSON.parse(dst) : null;
+    decoEvents = (dev || "").split("\n").map(parseLine).filter(Boolean).sort((a, b) => a.t - b.t);
+    want.forEach((k, i) => { const d = txts[want.length + i]; if (d != null) decoDays.set(k, d.split("\n").map(parseLine).filter(Boolean)); });
+    hbStatus = hst ? JSON.parse(hst) : null;
+    hbEvents = (hev || "").split("\n").map(parseLine).filter(Boolean).sort((a, b) => a.t - b.t);
+    want.forEach((k, i) => { const d = txts[2 * want.length + i]; if (d != null) hbDays.set(k, d.split("\n").map(parseLine).filter(Boolean)); });
+    hbExp = { ds: 0, us: 0 };
+    [...hbDays.values()].flat().concat(hbStatus ? [hbStatus] : []).forEach(s => { if (s.ok !== 0) {
+      hbExp.ds = Math.max(hbExp.ds, s.ds_exp || 0, s.ds || 0); hbExp.us = Math.max(hbExp.us, s.us_exp || 0, s.us || 0); } });
+    statusDoc = st ? JSON.parse(st) : null;
+    events = (ev || "").split("\n").map(parseLine).filter(Boolean).sort((a, b) => a.t - b.t);
+    speeds = (sp || "").split("\n").map(parseLine).filter(Boolean).sort((a, b) => a.t - b.t);
+    want.forEach((k, i) => { if (txts[i] != null) days.set(k, txts[i].split("\n").map(parseLine).filter(Boolean)); });
+    loadErr = "";
+  } catch (e) {
+    if (e.status) { localStorage.removeItem(LS); location.reload(); return; }
+    loadErr = "Couldn't refresh: " + e.message;
+  } finally { loading = false; }
+  render();
+  if (cred) scheduleLoad();
+}
+
+// ------------------------------------------------------------ helpers
+const fmtT = t => new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const fmtHM = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const fmtDur = s => { s = Math.round(s); if (s < 90) return s + "s"; const m = Math.round(s / 60); if (m < 90) return m + " min"; const h = Math.floor(m / 60); return h < 48 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`; };
+const fmtN = n => n == null ? "–" : String(Math.round(n));
+const GAP = 100; // seconds without a sample (probes every 30 s) = Pi not running
+// the pollers' cadence is a setting (Deco 60 s or 5 min, HOT Box 5 or 10 min): read it from the data
+const pollStep = (L, dflt) => { const d = []; for (let i = 1; i < L.length; i++) { const g = L[i].t - L[i - 1].t; if (g > 0) d.push(g); }
+  if (d.length < 3) return dflt; d.sort((a, b) => a - b); return d[Math.floor(d.length / 2)]; };
+
+const FAULT = { ok: "All good", wifi: "Pi off the Wi-Fi", ap: "AP not answering", lan: "Modem not answering", inet: "No internet", dns: "DNS failing" };
+const LANES = [
+  { key: "pi", name: "Pi running", ok: s => true },
+  { key: "wl", name: "Wi-Fi", ok: s => s.wl === 1 },
+  { key: "ap", name: "Access point", ok: s => s.ap === 1, skip: s => s.ap == null },
+  { key: "gw", name: "Modem", ok: s => s.gw === 1, skip: s => s.wl !== 1 },
+  { key: "in", name: "Internet", ok: s => s.in === 1 },
+  { key: "dns", name: "DNS", ok: s => s.dns === 1, skip: s => s.in !== 1 },
+];
+const STEP = { modem: ["M", "var(--critical)", "Modem power-cycled"], ap: ["A", "var(--serious)", "AP power-cycled"],
+  wifi: ["W", "var(--warning)", "Wi-Fi reconnected"], reboot: ["R", "var(--text-primary)", "Pi rebooted"] };
+
+function segments(samples, lane, t0, t1, gap = GAP, tail = 30) {
+  // [{a,b,state}] state: 1 ok, 0 down, -1 no data / not checked
+  const out = []; let cur = null;
+  const push = (a, b, st) => { if (b <= a) return; if (cur && cur.state === st && Math.abs(cur.b - a) < 1) cur.b = b; else { cur = { a, b, state: st }; out.push(cur); } };
+  let prevEnd = t0;
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i], nx = samples[i + 1];
+    const a = Math.max(s.t, t0), end = Math.min(nx && nx.t - s.t <= gap ? nx.t : s.t + tail, t1);
+    if (a > prevEnd + 1) push(prevEnd, a, -1);
+    if (end > a) push(a, end, lane.skip && lane.skip(s) ? -1 : lane.ok(s) ? 1 : 0);
+    prevEnd = Math.max(prevEnd, end);
+  }
+  if (prevEnd < t1 - 60) push(prevEnd, t1, -1);
+  return out;
+}
+
+// ------------------------------------------------------------ render
+let renderQueued = false;
+function render() { if (!renderQueued) { renderQueued = true; requestAnimationFrame(() => { renderQueued = false; draw(); }); } }
+
+let view = null;
+function draw() {
+  const now = Date.now() / 1000, t1 = now, t0 = now - rangeH * 3600;
+  const all = [...days.values()].flat().sort((a, b) => a.t - b.t);
+  const S = all.filter(s => s.t >= t0 - 60);
+  const last = statusDoc?.latest ?? all[all.length - 1];
+  const age = statusDoc ? now - statusDoc.t : Infinity;
+
+  const online = age < 12 * 60;   // uploads every 5 min, only while the internet works
+  const pill = $("live"); pill.replaceChildren();
+  pill.append(el("span", { className: "dot" }), el("span", { textContent: online ? "Reporting" : loadErr ? "Can't reach GitHub" : statusDoc ? `Silent for ${fmtDur(age)}` : "No data yet" }));
+  pill.firstChild.style.background = online ? "var(--good)" : "var(--critical)";
+  if (statusDoc?.name) $("title").textContent = `Net Watchdog · ${statusDoc.name}`;
+
+  const st = statusDoc || {};
+  const stateSub = st.paused_until ? `paused until ${fmtHM(st.paused_until)}` : st.dry_run ? "dry run: never cuts power" :
+    st.next_try ? `next try ${fmtHM(st.next_try)}` : st.outage_since ? `since ${fmtHM(st.outage_since)}` : "";
+  const tiles = [
+    ["State", FAULT[st.fault] || "–", online ? stateSub : "as of the last report"],
+    ["Wi-Fi signal", last?.ws != null ? `${last.ws} dBm` : "–", last ? (last.ap === 1 ? "AP answering" : last.ap === 0 ? "AP not answering" : "") : ""],
+    ["Internet", last?.in ? `${last.ms} ms` : "down", "ping 1.1.1.1"],
+    ...(hbStatus ? [hbTile(now)] : []),
+    ["Power cycles", st.cycles_24h ?? "–", st.cycles_1h != null ? `last 24 h · ${st.cycles_1h} in the last hour` : ""],
+    ["Last report", statusDoc ? fmtHM(statusDoc.t) : "–", statusDoc ? `${fmtDur(age)} ago · ` + (now < nextUpload() + 60
+      ? (nextUpload() - now > 20 ? `next ~${fmtHM(nextUpload())} (in ${fmtDur(nextUpload() - now)})` : "next due now") : `next one ${fmtDur(now - nextUpload())} late`) : ""],
+  ];
+  $("tiles").replaceChildren(...tiles.map(([k, v, s]) => el("div", { className: "tile" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: String(v) }), el("div", { className: "s", textContent: s }))));
+  if (statusDoc) {
+    const dot = el("span", { className: "dot" });
+    dot.style.cssText = `display:inline-block;margin-right:8px;vertical-align:middle;background:${!online ? "var(--nodata)" : st.fault === "ok" ? "var(--good)" : "var(--critical)"}`;
+    $("tiles").children[0].querySelector(".v").prepend(dot);
+  }
+  if (hbStatus) {
+    const dot = el("span", { className: "dot" });
+    dot.style.cssText = `display:inline-block;margin-right:8px;vertical-align:middle;background:${hbColor(now)}`;
+    $("tiles").children[3].querySelector(".v").prepend(dot);
+  }
+
+  // lanes
+  const narrow = innerWidth <= 520;
+  const W = Math.max(120, $("lanes").clientWidth - (narrow ? 74 + 42 : 124 + 56) - 16);
+  view = { t0, t1, W };
+  const x = t => (t - t0) / (t1 - t0) * W;
+  const covered = S.length ? Math.max(t0, S[0].t) : t1;
+  const lanesEl = $("lanes"); lanesEl.replaceChildren();
+  const hasAp = S.some(s => s.ap != null);
+  LANES.filter(l => l.key !== "ap" || hasAp).forEach(lane => {
+    const segs = segments(S, lane, t0, t1);
+    const svg = sv("svg", { viewBox: `0 0 ${W} 18`, height: 18, preserveAspectRatio: "none" });
+    svg.append(sv("rect", { x: 0, y: 2, width: W, height: 14, rx: 4, fill: "var(--nodata)" }));
+    let okT = 0, tot = 0;
+    segs.forEach(g => {
+      const fill = g.state === 1 ? "var(--good)" : g.state === 0 ? "var(--critical)" : "var(--nodata)";
+      if (g.state !== -1) svg.append(sv("rect", { x: x(g.a), y: 2, width: Math.max(1, x(g.b) - x(g.a)), height: 14, fill }));
+      if (g.a >= covered - 1 && g.state !== -1) { tot += g.b - g.a; if (g.state === 1) okT += g.b - g.a; }
+    });
+    const pct = tot ? (100 * okT / tot) : null;
+    lanesEl.append(el("div", { className: "lane-row" }, el("div", { className: "name", textContent: lane.name }), svg,
+      el("div", { className: "pct", textContent: lane.key === "pi" || pct == null ? "" : pct.toFixed(pct > 99.5 && pct < 100 ? 1 : 0) + "%" })));
+  });
+  const rs = sv("svg", { viewBox: `0 0 ${W} 18`, height: 18 });
+  rs.append(sv("line", { x1: 0, x2: W, y1: 9, y2: 9, stroke: "var(--grid)", "stroke-width": 1 }));
+  const marks = events.filter(e => e.t >= t0 && (e.type === "action" || e.type === "start"));
+  marks.forEach(e => {
+    const [c, col, label] = e.type === "start" ? ["S", "var(--series-1)", "Watchdog started"] : STEP[e.step] || ["?", "var(--text-primary)", e.step];
+    const g = sv("g"); const ttl = sv("title"); ttl.textContent = `${label}${e.dry_run ? " (dry run)" : ""} · ${fmtT(e.t)}`; g.append(ttl);
+    g.append(sv("circle", { cx: x(e.t), cy: 9, r: 7, fill: col, stroke: "var(--surface-1)", "stroke-width": 2 }));
+    const tx = sv("text", { x: x(e.t), y: 12.5, "text-anchor": "middle", "font-size": 10, "font-weight": 800, fill: "var(--surface-1)" });
+    tx.textContent = c; g.append(tx); rs.append(g);
+  });
+  lanesEl.append(el("div", { className: "lane-row" }, el("div", { className: "name", textContent: "Actions" }), rs, el("div", { className: "pct", textContent: String(marks.filter(e => e.type === "action").length) })));
+  const axis = sv("svg", { viewBox: `0 0 ${W} 14`, height: 14 });
+  const NT = W < 300 ? 2 : 4;
+  for (let i = 0; i <= NT; i++) { const tt = t0 + (t1 - t0) * i / NT; const a = sv("text", { x: x(tt), y: 11, class: "axis", "text-anchor": i === 0 ? "start" : i === NT ? "end" : "middle" }); a.textContent = rangeH > 24 ? fmtT(tt) : fmtHM(tt); axis.append(a); }
+  lanesEl.append(el("div", { className: "lane-row" }, el("div"), axis, el("div")));
+
+  // totals
+  const outs = events.filter(e => e.type === "outage" && e.t >= t0);
+  const acts = events.filter(e => e.type === "action" && e.t >= t0);
+  const cnt = k => acts.filter(a => a.step === k).length;
+  const downT = outs.reduce((s, o) => s + o.duration, 0);
+  const totals = [
+    ["Outages", outs.length, outs.length ? `longest ${fmtDur(Math.max(...outs.map(o => o.duration)))} · ${fmtDur(downT)} in all` : ""],
+    ["Fixed by itself", outs.filter(o => !o.actions?.length).length, "no action needed"],
+    ["Actions", acts.length, `${cnt("modem")} modem · ${cnt("ap")} AP · ${cnt("wifi")} Wi-Fi · ${cnt("reboot")} reboot`],
+  ];
+  $("totals").replaceChildren(...totals.map(([k, v, s]) => el("div", { className: "tile" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: String(v) }), el("div", { className: "s", textContent: s }))));
+
+  // charts
+  const series = [
+    { k: "ws", name: "Wi-Fi signal", unit: " dBm", sub: "Pi's signal from the AP; higher (closer to 0) is better", range: [-80, -40] },
+    { k: "ms", name: "Internet latency", unit: " ms", sub: "Ping to the first internet IP that answers", range: [0, 100] },
+  ];
+  const nb = Math.min(240, Math.max(30, Math.round(W / 3)), rangeH * 60);   // at least 1 min per bucket: probes come every 30 s
+  const bw = (t1 - t0) / nb;
+  const buckets = Array.from({ length: nb }, (_, i) => ({ t: t0 + (i + .5) * bw, n: 0, sum: {}, cnt: {} }));
+  S.forEach(s => { const i = Math.floor((s.t - t0) / bw); if (i < 0 || i >= nb) return; const b = buckets[i]; b.n++;
+    series.forEach(({ k }) => { if (s[k] != null) { b.sum[k] = (b.sum[k] || 0) + s[k]; b.cnt[k] = (b.cnt[k] || 0) + 1; } }); });
+  view.buckets = buckets; view.series = series;
+  const H = 110, padT = 6, padB = 16;
+  $("charts").replaceChildren(...series.map(sr => {
+    const vals = buckets.map(b => b.cnt[sr.k] ? b.sum[sr.k] / b.cnt[sr.k] : null);
+    const fin = vals.filter(v => v != null);
+    // fixed normal range, stretched only by readings outside it
+    let lo = Math.min(sr.range[0], ...fin), hi = Math.max(sr.range[1], ...fin);
+    const pad = (hi - lo) * .08, pLo = lo === 0 ? 0 : pad;
+    const y = v => padT + (1 - (v - (lo - pLo)) / (hi + pad - (lo - pLo))) * (H - padT - padB);
+    const CW = 600, cx = t => (t - t0) / (t1 - t0) * CW;
+    const svg = sv("svg", { viewBox: `0 0 ${CW} ${H}`, height: H, preserveAspectRatio: "none" });
+    [lo, (lo + hi) / 2, hi].forEach(g => svg.append(sv("line", { x1: 0, x2: CW, y1: y(g), y2: y(g), stroke: "var(--grid)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" })));
+    let d = "", pen = false;
+    vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + cx(buckets[i].t).toFixed(1) + "," + y(v).toFixed(1); pen = true; });
+    svg.append(sv("path", { d, fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
+    svg.append(sv("line", { class: "xh", x1: -10, x2: -10, y1: 0, y2: H - padB, stroke: "var(--text-secondary)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
+    const wrap = el("div", { className: "card chart" });
+    const nowV = last?.[sr.k];
+    wrap.append(el("h3", {}, el("span", { className: "now", textContent: nowV != null ? fmtN(nowV) + sr.unit : "" }), sr.name), el("div", { className: "sub", textContent: sr.sub }));
+    const holder = el("div", { style: "position:relative" });
+    holder.append(svg);
+    holder.append(el("div", { className: "axis", style: "position:absolute;left:2px;top:0;font-size:10px;color:var(--text-muted)", textContent: fmtN(hi) + sr.unit }),
+      el("div", { className: "axis", style: "position:absolute;left:2px;bottom:16px;font-size:10px;color:var(--text-muted)", textContent: fmtN(lo) + sr.unit }));
+    wrap.append(holder);
+    holder.addEventListener("pointermove", e => hover(e, holder));
+    holder.addEventListener("pointerleave", unhover);
+    return wrap;
+  }));
+
+  // events table
+  const rows = [];
+  events.filter(e => e.t >= t0).forEach(e => {
+    if (e.type === "outage") {
+      const did = (e.actions || []).filter(a => STEP[a.step]).map(a => STEP[a.step][2]);
+      rows.push({ t: e.t, what: "Outage", col: "var(--critical)", icon: "●",
+        detail: `${fmtDur(e.duration)} · ${(e.faults || []).map(f => FAULT[f] || f).join(", ")}` + (did.length ? ` · ${did.join(", ")}` : " · came back by itself") });
+    } else if (e.type === "action") {
+      const [c, col, label] = STEP[e.step] || ["?", "var(--text-primary)", e.step];
+      rows.push({ t: e.t, what: label, col, icon: c, detail: `${FAULT[e.fault] || e.fault || ""}${e.dry_run ? " · dry run" : ""}` });
+    } else if (e.type === "backoff") {
+      rows.push({ t: e.t, what: "Waiting", col: "var(--text-muted)", icon: "…", detail: `every fix tried, still down (likely the ISP) · next try in ${fmtDur(e.seconds)}` });
+    } else if (e.type === "rate_limited") {
+      rows.push({ t: e.t, what: "Reset limit", col: "var(--text-muted)", icon: "…", detail: `held off ${fmtDur(e.seconds)} before cycling the ${e.wanted === "ap" ? "AP" : "modem"}` });
+    } else if (e.type === "held") {
+      rows.push({ t: e.t, what: "Line fault", col: "var(--text-muted)", icon: "…", detail: e.wait
+        ? `${e.why.replace(/^line fault \((.*)\)$/, "$1")} · on HOT's side, so nothing reset; waited` : `${e.why.replace(/^line fault \((.*)\)$/, "$1")} · did not reset the ${e.box === "ap" ? "AP" : "modem"}` });
+    } else if (e.type === "start") {
+      rows.push({ t: e.t, what: "Watchdog started", col: "var(--series-1)", icon: "S", detail: (e.reason || "") + (e.dry_run ? " · dry run" : "") + ` · v${e.version}` });
+    }
+  });
+  decoEvents.filter(e => e.t >= t0).forEach(e => {
+    const bad = e.what === "unreachable" || e.what === "node_gone" || e.what === "clients_dropped" ||
+      (e.what === "node_link" && !/-> Ethernet$/.test(e.detail || "")) ||
+      ((e.what === "node_status" || e.what === "node_internet") && !/-> (online|connected)/.test(e.detail || ""));
+    rows.push({ t: e.t, what: "Deco: " + (DECO_EV[e.what] || e.what), col: bad ? "var(--serious)" : "var(--good)", icon: "D",
+      detail: (e.node ? e.node + " · " : "") + (e.detail || "") });
+  });
+  hbEvents.filter(e => e.t >= t0).forEach(e => rows.push({ t: e.t, what: "HOT Box: " + (HB_EV[e.what] || e.what),
+    col: hbEventBad(e) ? "var(--serious)" : "var(--good)", icon: "H", detail: e.detail || "" }));
+  rows.sort((a, b) => b.t - a.t);
+  $("events").replaceChildren(...(rows.length ? rows.slice(0, 200).map(r => {
+    const badge = el("span", { className: "badge" }, el("span", { textContent: r.icon }), el("span", { textContent: r.what }));
+    badge.firstChild.style.color = r.col;
+    return el("tr", {}, el("td", { className: "num", textContent: fmtT(r.t) }), el("td", {}, badge), el("td", { textContent: r.detail }));
+  }) : [el("tr", {}, el("td", { colSpan: 3, className: "muted", textContent: "Nothing in this range." }))]));
+
+  drawDeco(t0, t1, W, x);
+  drawHotbox(t0, t1, W, x);
+  drawSpeed();
+  $("foot").textContent = `${S.length} probes in range · the Pi uploads every 5 min while online; this page fetches just after each upload is due (at least every 2 min) · local time` + (loadErr ? ` · ${loadErr}` : "");
+}
+
+function hover(e, holder) {
+  if (!view?.buckets) return;
+  const r = holder.getBoundingClientRect();
+  const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const i = Math.min(view.buckets.length - 1, Math.floor(f * view.buckets.length));
+  const b = view.buckets[i];
+  const fx = (b.t - view.t0) / (view.t1 - view.t0) * 600;
+  document.querySelectorAll(".xh").forEach(l => { l.setAttribute("x1", fx); l.setAttribute("x2", fx); });
+  const ro = $("readout"); ro.replaceChildren(el("div", { className: "t", textContent: fmtT(b.t) }));
+  if (!b.n) ro.append(el("div", { className: "muted", textContent: "No data" }));
+  else view.series.forEach(sr => { const v = b.cnt[sr.k] ? b.sum[sr.k] / b.cnt[sr.k] : null;
+    ro.append(el("div", { className: "r" }, el("b", { textContent: v == null ? "–" : Math.round(v) + sr.unit }), el("span", { textContent: sr.name }))); });
+  ro.style.display = "block";
+  const w = ro.offsetWidth, h = ro.offsetHeight;
+  ro.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + "px";
+  ro.style.top = Math.max(8, e.clientY - h - 12) + "px";
+}
+function unhover() { $("readout").style.display = "none"; document.querySelectorAll(".xh").forEach(l => { l.setAttribute("x1", -10); l.setAttribute("x2", -10); }); }
+
+addEventListener("resize", render);
+setInterval(render, 60000);
+if (cred) start(); else $("login").classList.remove("hidden");   // last: everything above must be defined
+// ------------------------------------------------------------ Deco mesh
+const DECO_EV = { unreachable: "API not answering", reachable: "API answering again", node_added: "unit joined", node_gone: "unit gone",
+  node_status: "mesh link", node_internet: "internet", node_uplink: "uplink moved", node_firmware: "firmware", wan: "WAN changed",
+  clients_dropped: "clients dropped", node_link: "backhaul", reboot_asked: "restart" };
+const LINK = { wired: "Ethernet", band5: "5 GHz Wi-Fi", band2_4: "2.4 GHz Wi-Fi" };
+const linkOf = v => !v ? null : Array.isArray(v) ? (v.includes("wired") ? "wired" : [...v].sort().reverse().join("+")) : v;
+const linkLabel = v => v ? v.split("+").map(k => LINK[k] || k).join(" + ") : "no link";
+const BAND = { band2_4: "2.4 GHz", band5: "5 GHz", band6: "6 GHz", wired: "wired", wifi: "Wi-Fi" };
+function drawDeco(t0, t1, W, x) {
+  const card = $("decocard");
+  const D = [...decoDays.values()].flat().filter(s => s.t >= t0 - 900).sort((a, b) => a.t - b.t);
+  const step = pollStep(D.slice(-6), 60), dGap = Math.max(100, step * 1.7), dTail = Math.max(30, step / 2);
+  if (!decoStatus && !D.length) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const ds = decoStatus || {}, lastLine = D[D.length - 1];
+  const age = lastLine ? Date.now() / 1000 - lastLine.t : Infinity;
+  const apiOk = lastLine?.ok === 1 && age < Math.max(600, step * 3);
+  $("decoage").textContent = lastLine ? (apiOk ? `· read ${fmtDur(age)} ago` + nextReadText(lastLine.t, step) : lastLine.ok ? `· last read ${fmtDur(age)} ago` : `· not answering since ${fmtHM(D.filter(s => s.ok).pop()?.t ?? lastLine.t)}`) : "";
+  const tile = (k, v, sub, col) => { const t = el("div", { className: "tile" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v }), el("div", { className: "s", textContent: sub }));
+    if (col) { const d = el("span", { className: "dot" }); d.style.cssText = `display:inline-block;margin-right:8px;vertical-align:middle;background:${col}`; t.querySelector(".v").prepend(d); } return t; };
+  const units = (ds.nodes || []).filter(n => /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(n.mac || ""));
+  const box = $("decorestart"), key = units.map(n => n.name + n.mac).join(",");
+  if (box.dataset.units !== key) {
+    box.dataset.units = key;
+    box.replaceChildren(...units.map(n => { const btn = el("button", { textContent: `Restart ${n.name}` });
+      Object.assign(btn.dataset, { reboot: `deco-${n.mac.replace(/:/g, "").toLowerCase()}`, label: `the ${n.name} Deco`, warn: "Its Wi-Fi is down for about 2–3 minutes; devices on it move to the other unit or drop." });
+      return btn; }), el("span", { className: "muted" }));
+  }
+  const perNode = {}; (ds.clients || []).forEach(c => { perNode[c.node] = (perNode[c.node] || 0) + 1; });
+  const tiles = (ds.nodes || []).map(n => {
+    const good = n.status === "connected" && n.inet === "online", lk = linkOf(n.link);
+    const ping = n.loss != null ? `ping ${n.rtt ?? "–"} ms, ${n.loss}% loss` : "";
+    const link = n.role === "master" ? "main unit" : n.status !== "connected" ? (n.inet_err || "")
+      : lk === "wired" ? "via Ethernet"
+      : lk ? `via ${linkLabel(lk)}` + (n.sig5 != null ? ` ${n.sig5} dBm` : n.lvl5 != null ? ` · level ${n.lvl5}/3` : "")
+      : n.inet_err ? n.inet_err : "";
+    const onWifi = n.role !== "master" && good && lk && lk !== "wired";
+    return tile(n.name, n.inet === "online" ? (onWifi ? "Online, Wi-Fi link" : "Online") : n.status !== "connected" ? "Off mesh" : "No internet",
+      [link, ping, `${perNode[n.name] || 0} clients`].filter(Boolean).join(" · "),
+      !apiOk ? "var(--nodata)" : !good ? "var(--critical)" : onWifi ? "var(--warning)" : "var(--good)");
+  });
+  const cnt = ds.count || {};
+  tiles.push(tile("Clients", ds.n_clients ?? "–", Object.entries(cnt).map(([k, v]) => `${v} ${k}`).join(" · ")));
+  tiles.push(tile("Deco load", ds.cpu != null ? `${ds.cpu}% CPU` : "–", ds.mem != null ? `memory ${ds.mem}%` : ""));
+  const w = ds.wan || {};
+  tiles.push(tile("WAN", w.ip || "–", [w.link ? `cable ${w.link}` : "", w.inet ? `internet ${w.inet}` : "", w.gw ? `via ${w.gw}` : ""].filter(Boolean).join(" · "),
+    w.link || w.inet ? (!apiOk ? "var(--nodata)" : w.link !== "unplugged" && w.inet !== "offline" ? "var(--good)" : "var(--critical)") : null));
+  $("decotiles").replaceChildren(...tiles);
+
+  // lanes: API reachable, then each unit's internet and (satellites) mesh link
+  const names = [...new Set(D.flatMap(s => (s.nodes || []).map(n => n.name)))];
+  const roles = Object.fromEntries(D.flatMap(s => (s.nodes || []).map(n => [n.name, n.role])));
+  const node = (s, nm) => (s.nodes || []).find(n => n.name === nm);
+  const lanes = [{ name: "Deco API", ok: s => s.ok === 1 }];
+  names.forEach(nm => {
+    lanes.push({ name: `${nm} internet`, ok: s => node(s, nm)?.inet === "online", skip: s => !s.ok });
+    if (roles[nm] !== "master") lanes.push({ name: `${nm} mesh`, ok: s => node(s, nm)?.status === "connected", skip: s => !s.ok });
+  });
+  const covered = D.length ? Math.max(t0, D[0].t) : t1;
+  const holder = $("decolanes"); holder.replaceChildren();
+  lanes.forEach(lane => {
+    const segs = segments(D, lane, t0, t1, dGap, dTail);      // polls join up when they come at the usual pace
+    const svg = sv("svg", { viewBox: `0 0 ${W} 18`, height: 18, preserveAspectRatio: "none" });
+    svg.append(sv("rect", { x: 0, y: 2, width: W, height: 14, rx: 4, fill: "var(--nodata)" }));
+    let okT = 0, tot = 0;
+    segs.forEach(g => {
+      if (g.state !== -1) svg.append(sv("rect", { x: x(g.a), y: 2, width: Math.max(1, x(g.b) - x(g.a)), height: 14, fill: g.state === 1 ? "var(--good)" : "var(--critical)" }));
+      if (g.a >= covered - 1 && g.state !== -1) { tot += g.b - g.a; if (g.state === 1) okT += g.b - g.a; }
+    });
+    const pct = tot ? 100 * okT / tot : null;
+    holder.append(el("div", { className: "lane-row", title: lane.name }, el("div", { className: "name", textContent: lane.name, style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis" }), svg,
+      el("div", { className: "pct", textContent: pct == null ? "" : pct.toFixed(pct > 99.5 && pct < 100 ? 1 : 0) + "%" })));
+  });
+
+  drawBackhaul(D, names.filter(nm => roles[nm] !== "master"), t0, t1, W, x, dGap, dTail);
+
+  const cl = ds.clients || [];
+  const nowR = drawTraffic(t0, t1, W, cl);
+  $("decon").textContent = cl.length;
+  const rate = (c, i) => nowR ? fmtRate((nowR[c.mac] || [0, 0])[i]) : "–";
+  $("decoclients").replaceChildren(...cl.map(c => el("tr", {}, el("td", { textContent: c.name || c.mac || "?" }), el("td", { className: "num", textContent: c.ip || "" }),
+    el("td", { textContent: (BAND[c.band] || c.band) + (c.net && c.net !== "main" ? ` · ${c.net}` : "") }), el("td", { textContent: c.node || "" }),
+    el("td", { className: "num", textContent: rate(c, 0) }), el("td", { className: "num", textContent: rate(c, 1) }))));
+}
+
+// ------------------------------------------------------------ traffic per device (Deco live rates, kbit/s)
+const fmtRate = k => k == null ? "–" : k < 1000 ? `${Math.round(k)} kbps` : `${(k / 1000).toFixed(k < 10000 ? 1 : 0)} Mbps`;
+const fmtBytes = b => b < 1e6 ? `${Math.round(b / 1e3)} kB` : b < 1e9 ? `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB` : `${(b / 1e9).toFixed(2)} GB`;
+const DEV_COLORS = ["var(--dev-1)", "var(--dev-2)", "var(--dev-3)", "var(--dev-4)"], DEV_LS = "netwatch-devcolors";
+function devSlots(macs) {
+  // colour follows the device: a device keeps its slot across ranges and reloads
+  const saved = JSON.parse(localStorage.getItem(DEV_LS) || "{}"), out = {}, used = new Set();
+  macs.forEach(m => { const s = saved[m]; if (s != null && !used.has(s)) { out[m] = s; used.add(s); } });
+  macs.forEach(m => { if (out[m] == null) { const s = [0, 1, 2, 3].find(i => !used.has(i)); out[m] = s; used.add(s); saved[m] = s; } });
+  localStorage.setItem(DEV_LS, JSON.stringify(saved));
+  return out;
+}
+function drawTraffic(t0, t1, W, clients) {
+  const box = $("traffic");
+  const all = [...rateDays.values()].flat().sort((a, b) => a.t - b.t);
+  const R = all.filter(s => s.t >= t0 && s.t <= t1);
+  if (!all.length) { box.classList.add("hidden"); return null; }
+  box.classList.remove("hidden");
+  const now = Date.now() / 1000, step = pollStep(all.slice(-8), 60), last = all[all.length - 1];
+  const fresh = now - last.t < Math.max(180, 3 * step);
+  const name = m => rateNames[m] || clients.find(c => c.mac === m)?.name || m;
+  $("trafficage").textContent = `· sampled every ${fmtDur(step)} · latest ${fmtHM(last.t)}`;
+
+  // totals: rate x time to the next sample (gaps over 2 steps count as 2 steps: no data, not traffic)
+  const tot = {};
+  R.forEach((s, i) => {
+    const dt = Math.min((R[i + 1]?.t ?? Math.min(now, s.t + step)) - s.t, 2 * step);
+    Object.entries(s.r || {}).forEach(([m, [d, u]]) => {
+      const x = tot[m] ||= { down: 0, up: 0, peak: 0, busy: 0 };
+      x.down += d * 125 * dt; x.up += u * 125 * dt;          // kbit/s -> bytes/s is x125
+      x.peak = Math.max(x.peak, d); if (d + u > 100) x.busy++;
+    });
+  });
+  const order = Object.keys(tot).sort((a, b) => (tot[b].down + tot[b].up) - (tot[a].down + tot[a].up));
+  const top = order.slice(0, 4), slot = devSlots(top);
+  const col = m => slot[m] != null && top.includes(m) ? DEV_COLORS[slot[m]] : "var(--dev-other)";
+  const series = [...top, ...(order.length > 4 ? ["other"] : [])];
+  const label = k => k === "other" ? `Other (${order.length - 4})` : name(k);
+  $("trafficlegend").replaceChildren(...series.map(k => el("span", {}, el("i", { className: "sw", style: `background:${k === "other" ? "var(--dev-other)" : col(k)}` }), label(k))));
+
+  // stacked columns: mean rate per time bucket
+  const nb = Math.max(24, Math.min(144, Math.round(W / 5))), bw = (t1 - t0) / nb;
+  const B = Array.from({ length: nb }, () => ({ d: {}, u: {} }));
+  R.forEach((s, i) => {
+    const b = B[Math.min(nb - 1, Math.floor((s.t - t0) / bw))];
+    const dt = Math.min((R[i + 1]?.t ?? Math.min(now, s.t + step)) - s.t, 2 * step);
+    Object.entries(s.r || {}).forEach(([m, [d, u]]) => { const k = top.includes(m) ? m : "other";
+      b.d[k] = (b.d[k] || 0) + d * dt / bw; b.u[k] = (b.u[k] || 0) + u * dt / bw; });
+  });
+  const chart = (title, sub, key, range) => {
+    const H = 110, padT = 6, padB = 4, CW = 600;
+    const sums = B.map(b => series.reduce((a, k) => a + (b[key][k] || 0), 0));
+    const hi = Math.max(range, ...sums), y = v => padT + (1 - v / (hi * 1.06)) * (H - padT - padB);
+    const svg = sv("svg", { viewBox: `0 0 ${CW} ${H}`, height: H, preserveAspectRatio: "none" });
+    [0, hi / 2, hi].forEach(g => svg.append(sv("line", { x1: 0, x2: CW, y1: y(g), y2: y(g), stroke: "var(--grid)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" })));
+    const cw = CW / nb, gap = Math.min(1, cw * .2);
+    B.forEach((b, i) => {
+      let acc = 0;
+      series.forEach(k => { const v = b[key][k] || 0; if (v <= 0) return;
+        const y0 = y(acc), y1 = y(acc + v); acc += v;
+        svg.append(sv("rect", { x: i * cw + gap / 2, y: y1, width: Math.max(.5, cw - gap), height: Math.max(.5, y0 - y1), fill: k === "other" ? "var(--dev-other)" : col(k) })); });
+      const t = t0 + i * bw, hit = sv("rect", { x: i * cw, y: 0, width: cw, height: H, fill: "transparent" });
+      const ttl = sv("title");
+      ttl.textContent = `${fmtHM(t)}–${fmtHM(t + bw)} · average ${title.toLowerCase()}\n` +
+        (acc ? series.filter(k => b[key][k] > 0).map(k => `${label(k)}: ${fmtRate(b[key][k])}`).join("\n") : "nothing");
+      hit.append(ttl); svg.append(hit);
+    });
+    const wrap = el("div", { className: "card chart", style: "margin:0" });
+    wrap.append(el("h3", {}, el("span", { className: "now", textContent: fresh ? fmtRate(Object.values(last.r || {}).reduce((a, r) => a + r[key === "d" ? 0 : 1], 0)) + " now" : "" }), title),
+      el("div", { className: "sub", textContent: sub }));
+    const holder = el("div", { style: "position:relative" }); holder.append(svg);
+    const lbl = "position:absolute;left:2px;font-size:10px;line-height:12px;color:var(--text-muted);pointer-events:none;";
+    holder.append(el("div", { style: lbl + "top:0", textContent: fmtRate(hi) }), el("div", { style: lbl + "bottom:4px", textContent: "0" }));
+    wrap.append(holder);
+    return wrap;
+  };
+  $("trafficcharts").replaceChildren(
+    chart("Download", "average rate per device, stacked; hover a column for the split", "d", 50000),
+    chart("Upload", "average rate per device, stacked", "u", 5000));
+
+  const maxDown = Math.max(1, ...order.map(m => tot[m].down)), n = R.length || 1;
+  const byDown = [...order].sort((a, b) => tot[b].down - tot[a].down);
+  $("traffictable").replaceChildren(...(order.length ? byDown.map(m => el("tr", {},
+    el("td", {}, el("i", { className: "sw", style: `display:inline-block;margin-right:6px;background:${col(m)}` }), name(m)),
+    el("td", { className: "num", textContent: fmtBytes(tot[m].down) }),
+    el("td", {}, el("div", { style: `height:8px;border-radius:0 4px 4px 0;background:${col(m)};width:${(100 * tot[m].down / maxDown).toFixed(1)}%` })),
+    el("td", { className: "num", textContent: fmtBytes(tot[m].up) }),
+    el("td", { className: "num", textContent: fmtRate(tot[m].peak) }),
+    el("td", { className: "num", textContent: `${Math.round(100 * tot[m].busy / n)}%` })))
+    : [el("tr", {}, el("td", { colSpan: 6, className: "muted", textContent: "No traffic sampled in this range." }))]));
+  return fresh ? last.r || {} : null;
+}
+
+// satellite backhaul: one 3-colour lane per satellite (Ethernet / Wi-Fi / off mesh) and ping charts
+function drawBackhaul(D, sats, t0, t1, W, x, gap = 100, tail = 30) {
+  const box = $("decobh");
+  const node = (s, nm) => (s.nodes || []).find(n => n.name === nm);
+  const has = sats.filter(nm => D.some(s => { const n = node(s, nm); return n && (n.link || n.loss != null); }));
+  if (!has.length) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const state = (s, nm) => { if (!s.ok) return "none"; const n = node(s, nm); if (!n) return "none";
+    if (n.status !== "connected") return "off"; const lk = linkOf(n.link); return !lk ? "none" : lk === "wired" ? "eth" : "wifi"; };
+  const COL = { eth: "var(--good)", wifi: "var(--warning)", off: "var(--critical)" };
+  const lanes = $("decobhlanes"); lanes.replaceChildren();
+  has.forEach(nm => {
+    const svg = sv("svg", { viewBox: `0 0 ${W} 18`, height: 18, preserveAspectRatio: "none" });
+    svg.append(sv("rect", { x: 0, y: 2, width: W, height: 14, rx: 4, fill: "var(--nodata)" }));
+    const tot = { eth: 0, wifi: 0, off: 0 };
+    let cur = null;
+    const flush = () => { if (!cur || cur.st === "none") return;
+      const r = sv("rect", { x: x(cur.a), y: 2, width: Math.max(1, x(cur.b) - x(cur.a)), height: 14, fill: COL[cur.st] });
+      const ttl = sv("title"); ttl.textContent = `${{ eth: "Ethernet", wifi: "Wi-Fi", off: "off the mesh" }[cur.st]} · ${fmtT(cur.a)}–${fmtHM(cur.b)} (${fmtDur(cur.b - cur.a)})`;
+      r.append(ttl); svg.append(r); tot[cur.st] += cur.b - cur.a; };
+    D.forEach((s, i) => {
+      const nx = D[i + 1], a = Math.max(s.t, t0), b = Math.min(nx && nx.t - s.t <= gap ? nx.t : s.t + tail, t1);
+      if (b <= a) return;
+      const st = state(s, nm);
+      if (cur && cur.st === st && Math.abs(cur.b - a) < 1) cur.b = b; else { flush(); cur = { a, b, st }; }
+    });
+    flush();
+    const all = tot.eth + tot.wifi + tot.off, pct = all ? 100 * tot.eth / all : null;
+    const name = el("div", { className: "name", textContent: `${nm} link`, style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis" });
+    holderRow(lanes, `${nm}: Ethernet ${fmtDur(tot.eth)}, Wi-Fi ${fmtDur(tot.wifi)}, off mesh ${fmtDur(tot.off)}`, name, svg,
+      pct == null ? "" : pct.toFixed(pct > 99.5 && pct < 100 ? 1 : 0) + "%");
+  });
+  const charts = [];
+  has.forEach(nm => {
+    const P = D.filter(s => s.ok && s.t >= t0).map(s => ({ t: s.t, n: node(s, nm) })).filter(p => p.n && p.n.loss != null);
+    if (!P.length) return;
+    const last = P[P.length - 1].n;
+    charts.push(
+      miniChart(`${nm}: ping delay`, "median of 5 pings each poll through the backhaul; Ethernet ≈ 2–5 ms", P.filter(p => p.n.rtt != null).map(p => ({ t: p.t, v: p.n.rtt })),
+        { t0, t1, unit: " ms", range: [0, 50], nowLabel: last.rtt != null ? `${last.rtt} ms` : "no reply" }),
+      miniChart(`${nm}: ping loss`, "share of the 5 pings lost each poll; anything above 0 hurts", P.map(p => ({ t: p.t, v: p.n.loss })),
+        { t0, t1, unit: "%", range: [0, 100], nowLabel: `${last.loss}%` }));
+  });
+  $("decobhcharts").replaceChildren(...charts);
+}
+function holderRow(holder, title, name, svg, pct) {
+  holder.append(el("div", { className: "lane-row", title }, name, svg, el("div", { className: "pct", textContent: pct })));
+}
+
+// ------------------------------------------------------------ HOT Box (cable modem)
+const HB_EV = { unreachable: "not answering", reachable: "answering again", login_refused: "login refused", rebooted: "rebooted",
+  channels: "channels", status: "status", wan: "WAN changed", firmware: "firmware", errors: "error burst", signal: "signal", log: "modem log", reboot_asked: "restart" };
+const hbStale = () => Math.max(15 * 60, 3 * pollStep([...hbDays.values()].flat().sort((a, b) => a.t - b.t).slice(-6), 300));   // 3 missed polls
+const hbFresh = now => { const l = [...hbDays.values()].flat().sort((a, b) => a.t - b.t).pop(); return l && l.ok === 1 && now - l.t < hbStale(); };
+// the box lists only channels in use, so a lost one can vanish: compare with the usual count
+// (ds_exp/us_exp from the Pi, else the most seen in the loaded polls)
+let hbExp = { ds: 0, us: 0 };
+const hbAllLocked = s => s.ds_lock >= Math.max(s.ds_exp || 0, s.ds || 0, hbExp.ds) && s.us_lock >= Math.max(s.us_exp || 0, s.us || 0, hbExp.us);
+function hbColor(now) {
+  const h = hbStatus || {};
+  if (!hbFresh(now)) return "var(--nodata)";
+  return !hbAllLocked(h) ? "var(--critical)" : h.bad?.length ? "var(--warning)" : "var(--good)";
+}
+function hbTile(now) {
+  const h = hbStatus;
+  const v = !hbFresh(now) ? "Not read" : !hbAllLocked(h) ? "Channels lost" : h.bad?.length ? "Out of range" : "Locked";
+  return ["Cable line", v, `${h.ds_lock}/${Math.max(h.ds_exp || 0, h.ds, hbExp.ds)} down · ${h.us_lock}/${Math.max(h.us_exp || 0, h.us, hbExp.us)} up · SNR ${h.snr_min ?? "–"} dB`];
+}
+function hbEventBad(e) {
+  if (e.what === "reachable" || e.what === "wan" || e.what === "firmware") return false;
+  if (e.what === "signal") return e.detail !== "back in range";
+  if (e.what === "channels") { const m = /(\d+) -> (\d+)/.exec(e.detail || ""); return !m || +m[2] < +m[1]; }
+  if (e.what === "log") return /T3|T4|SYNC|Loss|Lost|Partial|reboot|Reset/i.test(e.detail || "");
+  return true;
+}
+function newErrors(L) {
+  // uncorrectable codewords added between polls; the counter restarts from 0 when the box reboots
+  const out = []; let prev = null;
+  L.forEach(s => { if (s.ok !== 1 || s.uncorr == null) return;
+    if (prev) out.push({ t: s.t, v: s.uncorr >= prev.uncorr && !(s.up < prev.up) ? s.uncorr - prev.uncorr : s.uncorr });
+    prev = s; });
+  return out;
+}
+function miniChart(title, sub, pts, { t0, t1, unit = "", bars = false, nowLabel = "", step = 300, refs = [], joinGap = 900, range = null }) {
+  // range [lo, hi]: the normal span, kept fixed so charts compare at a glance; it grows only when a
+  // reading falls outside it. refs [{v, label}]: dashed limit lines, labelled at the right end.
+  const H = 90, padT = 6, padB = 4, CW = 600, cx = t => (t - t0) / (t1 - t0) * CW;
+  const vals = pts.map(p => p.v);
+  let lo = range ? range[0] : vals.length ? Math.min(...vals) : 0, hi = range ? range[1] : vals.length ? Math.max(...vals) : 1;
+  if (vals.length) { lo = Math.min(lo, ...vals); hi = Math.max(hi, ...vals); }
+  if (bars) lo = 0;
+  if (hi === lo) hi = lo + 1;
+  const pad = (hi - lo) * .08, pLo = lo === 0 && (bars || (range && range[0] === 0)) ? 0 : pad;
+  const y = v => padT + (1 - (v - (lo - pLo)) / (hi + pad - (lo - pLo))) * (H - padT - padB);
+  const svg = sv("svg", { viewBox: `0 0 ${CW} ${H}`, height: H, preserveAspectRatio: "none" });
+  [lo, (lo + hi) / 2, hi].forEach(g => svg.append(sv("line", { x1: 0, x2: CW, y1: y(g), y2: y(g), stroke: "var(--grid)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" })));
+  refs.forEach(r => svg.append(sv("line", { x1: 0, x2: CW, y1: y(r.v), y2: y(r.v), stroke: "var(--serious)", "stroke-width": 1, "stroke-dasharray": "4 4", "vector-effect": "non-scaling-stroke" })));
+  if (bars) {
+    const bw = Math.max(2, CW * step / (t1 - t0) * .7);
+    pts.forEach(p => { if (p.v > 0) { const r = sv("rect", { x: cx(p.t) - bw, y: y(p.v), width: bw, height: Math.max(1, y(0) - y(p.v)), fill: "var(--series-1)" });
+      const ttl = sv("title"); ttl.textContent = `${p.v}${unit} · ${fmtT(p.t)}`; r.append(ttl); svg.append(r); } });
+  } else {
+    let d = "", prevT = null;
+    pts.forEach(p => { d += (prevT != null && p.t - prevT <= joinGap ? "L" : "M") + cx(p.t).toFixed(1) + "," + y(p.v).toFixed(1); prevT = p.t; });
+    svg.append(sv("path", { d, fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }));
+  }
+  const wrap = el("div", { className: "card chart", style: "margin:0" });
+  wrap.append(el("h3", {}, el("span", { className: "now", textContent: nowLabel }), title), el("div", { className: "sub", textContent: sub }));
+  const holder = el("div", { style: "position:relative" }); holder.append(svg);
+  const lbl = "position:absolute;font-size:10px;line-height:12px;pointer-events:none;";
+  holder.append(el("div", { className: "axis", style: lbl + "left:2px;top:0;color:var(--text-muted)", textContent: fmtN(hi) + unit }),
+    el("div", { className: "axis", style: lbl + "left:2px;bottom:4px;color:var(--text-muted)", textContent: fmtN(lo) + unit }));
+  refs.forEach(r => {      // label just above its line (below it when the line is near the top)
+    const yy = y(r.v), above = yy > 14;
+    holder.append(el("div", { style: lbl + `right:4px;top:${above ? yy - 13 : yy + 1}px;color:var(--serious);background:var(--surface-1);padding:0 3px;border-radius:3px`,
+      textContent: r.label || `${fmtN(r.v)}${unit}` }));
+  });
+  wrap.append(holder);
+  return wrap;
+}
+function drawHotbox(t0, t1, W, x) {
+  const card = $("hbcard");
+  const L = [...hbDays.values()].flat().filter(s => s.t >= t0 - 1800).sort((a, b) => a.t - b.t);
+  const step = pollStep(L.slice(-6), 300);
+  if (!hbStatus && !L.length) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const now = Date.now() / 1000, h = hbStatus || {}, lastLine = L[L.length - 1];
+  const age = lastLine ? now - lastLine.t : Infinity, fresh = hbFresh(now);
+  $("hbage").textContent = lastLine ? (fresh ? `· read ${fmtDur(age)} ago` + nextReadText(lastLine.t, step) : lastLine.ok ? `· last read ${fmtDur(age)} ago` : `· not answering since ${fmtHM(L.filter(s => s.ok).pop()?.t ?? lastLine.t)}`) : "";
+  const tile = (k, v, sub, col) => { const t = el("div", { className: "tile" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v }), el("div", { className: "s", textContent: sub }));
+    if (col) { const d = el("span", { className: "dot" }); d.style.cssText = `display:inline-block;margin-right:8px;vertical-align:middle;background:${col}`; t.querySelector(".v").prepend(d); } return t; };
+  const rng = r => r ? `${r[0]} to ${r[1]}` : "–";
+  const errs = newErrors(L.filter(s => s.t >= t0 - 2 * step)).filter(p => p.t >= t0);
+  const errSum = errs.reduce((a, p) => a + p.v, 0);
+  const upNow = h.up != null ? h.up + (fresh ? now - h.t : 0) : null;
+  const [, lineV] = hbTile(now);
+  $("hbtiles").replaceChildren(
+    tile("Line", lineV, h.conn ? `connection ${h.conn} · registration ${h.reg}` : "", hbColor(now)),
+    tile("Uptime", upNow != null ? fmtDur(upNow) : "–", h.up != null ? `since ${fmtT(h.t - h.up)}` : ""),
+    ...[["ds", "Downstream", `${rng(h.ds_pwr)} dBmV · SNR ≥ ${h.snr_min ?? "–"} dB`], ["us", "Upstream", `${rng(h.us_pwr)} dBmV`]].map(([k, name, lv]) => {
+      const exp = Math.max(h[k + "_exp"] || 0, h[k] || 0, hbExp[k]), got = h[k + "_lock"];
+      return tile(name, got != null ? `${got}/${exp}` : "–", `${got != null && got < exp ? `${exp - got} missing` : "locked"} · ${lv}`,
+        got != null && got < exp && fresh ? "var(--critical)" : null);
+    }),
+    tile("Uncorrectable errors", errs.length ? String(errSum) : "–", `in this range · ${h.uncorr ?? "–"} since boot`),
+    tile("WAN", h.wan || "–", h.max_down ? `plan ${h.max_down} / ${h.max_up}` : (h.net || "")));
+  const bad = $("hbbad");
+  if (fresh && h.bad?.length) { bad.textContent = "Out of range now: " + h.bad.join("; "); bad.classList.remove("hidden"); } else bad.classList.add("hidden");
+
+  const lanes = [
+    { name: "Box answering", ok: s => s.ok === 1, skip: s => s.kind === "busy" },
+    { name: "All channels up", ok: s => hbAllLocked(s), skip: s => s.ok !== 1 },
+    { name: "Signal in range", ok: s => !(s.bad && s.bad.length), skip: s => s.ok !== 1 },
+  ];
+  const covered = L.length ? Math.max(t0, L[0].t) : t1;
+  const holder = $("hblanes"); holder.replaceChildren();
+  lanes.forEach(lane => {
+    const segs = segments(L, lane, t0, t1, step * 1.4, step);
+    const svg = sv("svg", { viewBox: `0 0 ${W} 18`, height: 18, preserveAspectRatio: "none" });
+    svg.append(sv("rect", { x: 0, y: 2, width: W, height: 14, rx: 4, fill: "var(--nodata)" }));
+    let okT = 0, tot = 0;
+    segs.forEach(g => {
+      if (g.state !== -1) svg.append(sv("rect", { x: x(g.a), y: 2, width: Math.max(1, x(g.b) - x(g.a)), height: 14, fill: g.state === 1 ? "var(--good)" : "var(--critical)" }));
+      if (g.a >= covered - 1 && g.state !== -1) { tot += g.b - g.a; if (g.state === 1) okT += g.b - g.a; }
+    });
+    const pct = tot ? 100 * okT / tot : null;
+    holder.append(el("div", { className: "lane-row", title: lane.name }, el("div", { className: "name", textContent: lane.name, style: "white-space:nowrap;overflow:hidden;text-overflow:ellipsis" }), svg,
+      el("div", { className: "pct", textContent: pct == null ? "" : pct.toFixed(pct > 99.5 && pct < 100 ? 1 : 0) + "%" })));
+  });
+
+  const okL = L.filter(s => s.ok === 1 && s.t >= t0);
+  const jg = Math.max(900, step * 2.5);
+  const usLabel = h.us_pwr ? `${h.us_pwr[1]} dBmV` + (h.us_lock != null ? ` · ${h.us_lock}/${Math.max(h.us_exp || 0, h.us || 0, hbExp.us)} ch` : "") : "";
+  $("hbcharts").replaceChildren(
+    miniChart("Highest upstream power", "strongest upstream channel; above 51 dBmV the modem is shouting to be heard (T3/T4, channels dropped)",
+      okL.filter(s => s.us_pwr).map(s => ({ t: s.t, v: s.us_pwr[1] })), { t0, t1, unit: " dBmV", nowLabel: usLabel, range: [35, 51], refs: [{ v: 35, label: "min 35" }, { v: 51, label: "max 51" }], joinGap: jg }),
+    miniChart("New uncorrectable errors", "per poll; bursts = noise or trouble on the cable", errs, { t0, t1, bars: true, step, range: [0, 500], nowLabel: errs.length ? `${errSum} in range` : "" }),
+    miniChart("Lowest downstream SNR", "worst channel; under 33 dB is poor", okL.filter(s => s.snr_min != null).map(s => ({ t: s.t, v: s.snr_min })), { t0, t1, unit: " dB", range: [33, 45], refs: [{ v: 33, label: "min 33" }], joinGap: jg, nowLabel: h.snr_min != null ? `${h.snr_min} dB` : "" }),
+    miniChart("Highest downstream power", "strongest channel; above +15 dBmV is too hot", okL.filter(s => s.ds_pwr).map(s => ({ t: s.t, v: s.ds_pwr[1] })), { t0, t1, unit: " dBmV", range: [-15, 15], refs: [{ v: -15, label: "min −15" }, { v: 15, label: "max +15" }], joinGap: jg, nowLabel: h.ds_pwr ? `${h.ds_pwr[1]} dBmV` : "" }));
+
+  const ch = h.channels || {};
+  const row = (dir, c) => el("tr", {}, el("td", { textContent: dir }), el("td", { className: "num", textContent: c.id }),
+    el("td", { textContent: c.lock ? "locked" : "NOT LOCKED", style: c.lock ? "" : "color:var(--critical);font-weight:600" }),
+    el("td", { className: "num", textContent: c.mhz }), el("td", { className: "num", textContent: `${c.pwr} dBmV` }),
+    el("td", { className: "num", textContent: c.snr != null ? `${c.snr} dB` : "" }), el("td", { className: "num", textContent: c.corr ?? "" }),
+    el("td", { className: "num", textContent: c.uncorr ?? "" }));
+  $("hbchannels").replaceChildren(...(ch.ds || []).map(c => row("down", c)), ...(ch.us || []).map(c => row("up", c)));
+}
+async function loadHbLog() {
+  const day = $("hblogday").value || localDay(Date.now() / 1000);
+  $("hblogday").value = day;
+  $("hblogmsg").textContent = "Loading…";
+  try {
+    const txt = await gh(`hotbox/log/${day}.log`, { cacheable: day < localDay(Date.now() / 1000) });
+    const lines = txt ? txt.split("\n").filter(Boolean) : [];
+    $("hblogtext").textContent = lines.length ? lines.join("\n") : "Nothing for this day.";
+    $("hblogmsg").textContent = `${lines.length} line${lines.length === 1 ? "" : "s"}`;
+    const pre = $("hblogtext"); pre.scrollTop = pre.scrollHeight;
+  } catch (e) { $("hblogmsg").textContent = "Couldn't load: " + e.message; }
+}
+$("hblog").addEventListener("toggle", e => { if (e.target.open) loadHbLog(); });
+$("hblogday").onchange = loadHbLog;
+
+// Deco system log: fetched only when opened (a day's file can be ~1 MB)
+const localDay = t => { const d = new Date(t * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+let decoLogLines = [];
+async function loadDecoLog() {
+  const day = $("decologday").value || localDay(Date.now() / 1000);
+  $("decologday").value = day;
+  $("decologmsg").textContent = "Loading…";
+  try {
+    const txt = await gh(`deco/syslog/${day}.log`, { cacheable: day < localDay(Date.now() / 1000) });
+    decoLogLines = txt ? txt.split("\n").filter(Boolean) : [];
+    showDecoLog();
+  } catch (e) { $("decologmsg").textContent = "Couldn't load: " + e.message; }
+}
+function showDecoLog() {
+  const q = $("decologq").value.trim().toLowerCase();
+  const L = q ? decoLogLines.filter(l => l.toLowerCase().includes(q)) : decoLogLines;
+  const shown = L.slice(-1500);
+  $("decologtext").textContent = shown.length ? shown.join("\n") : "Nothing for this day.";
+  $("decologmsg").textContent = `${L.length} line${L.length === 1 ? "" : "s"}${L.length > shown.length ? ", last 1500 shown" : ""}`;
+  const pre = $("decologtext"); pre.scrollTop = pre.scrollHeight;
+}
+$("decolog").addEventListener("toggle", e => { if (e.target.open) loadDecoLog(); });
+$("decologday").onchange = loadDecoLog;
+$("decologq").oninput = showDecoLog;
+
+// ------------------------------------------------------------ speed tests
+// the reference test runs daily at 04:30 Pi time (netwatch-speedtest-daily.timer)
+function nextDaily() {
+  const n = new Date(), d = new Date(n); d.setHours(4, 30, 0, 0);
+  if (d <= n) d.setDate(d.getDate() + 1);
+  return (d.getDate() === n.getDate() ? "today " : "tomorrow ") + fmtHM(d / 1000);
+}
+const TRIG = { daily: "daily 04:30", scheduled: "every 2 h", dashboard: "from this page", manual: "from the Pi" };
+function drawSpeed() {
+  const ok = speeds.filter(r => !r.error), last = ok[ok.length - 1];
+  const med = k => { const v = ok.slice(-12).map(r => r[k]).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+  const tile = (k, v, sub) => el("div", { className: "tile" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v }), el("div", { className: "s", textContent: sub }));
+  $("speedtiles").replaceChildren(
+    tile("Download", last ? `${last.down_mbps} Mbps` : "–", ok.length > 1 ? `typical ${med("down_mbps")} Mbps` : "latest test"),
+    tile("Upload", last ? `${last.up_mbps} Mbps` : "–", ok.length > 1 ? `typical ${med("up_mbps")} Mbps` : "latest test"),
+    tile("Ping", last ? `${fmtN(last.ping_ms)} ms` : "–", last ? `jitter ${fmtN(last.jitter_ms)} ms` : ""),
+    tile("Last test", last ? fmtHM(last.t) : "–", (last ? `${fmtDur(Date.now() / 1000 - last.t)} ago · ` : "") + `next daily test ${nextDaily()}`));
+  const rows = speeds.slice(-24).reverse();
+  $("speedrows").replaceChildren(...(rows.length ? rows.map(r => r.error
+    ? el("tr", {}, el("td", { className: "num", textContent: fmtT(r.t) }), el("td", { colSpan: 3, textContent: "failed" }), el("td", { className: "muted", textContent: `${TRIG[r.trigger] || r.trigger} · ${r.error}` }))
+    : el("tr", {}, el("td", { className: "num", textContent: fmtT(r.t) }), el("td", { className: "num", textContent: `${r.down_mbps} Mbps` }),
+        el("td", { className: "num", textContent: `${r.up_mbps} Mbps` }), el("td", { className: "num", textContent: `${fmtN(r.ping_ms)} ms` }),
+        el("td", { className: "muted", textContent: `${TRIG[r.trigger] || r.trigger} · Wi-Fi ${r.rssi ?? "?"} dBm${r.colo ? " · via " + r.colo : ""}` })))
+    : [el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: "No speed tests yet." }))]));
+}
+
+// Asking the Pi for a test: make a branch req/speedtest-<ms> in the data repo. The Pi looks for
+// those every minute, deletes them, runs the test and uploads. Needs Contents: read and write.
+async function api(method, path, body) {
+  const r = await fetch(`https://api.github.com/repos/${cred.repo}/${path}`, { method, cache: "no-store",
+    headers: { Authorization: `Bearer ${cred.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+    body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
+  return r.json();
+}
+// Restart buttons: the same request branches, req/reboot-<target>-<ms>. The Pi drops requests older
+// than 10 min, so a click while it's offline doesn't reboot anything hours later.
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("button[data-reboot]");
+  if (!b) return;
+  const msg = b.parentElement.querySelector("span.muted");
+  const say = t => { if (msg) msg.textContent = t; };
+  if (DEMO) return say("Not available in demo mode.");
+  if (!confirm(`Restart ${b.dataset.label}?\n\n${b.dataset.warn}\n\nAre you sure?`)) return;
+  b.disabled = true;
+  try {
+    const main = await api("GET", "git/ref/heads/main");
+    const asked = Date.now(), ref = `req/reboot-${b.dataset.reboot}-${asked}`;
+    await api("POST", "git/refs", { ref: `refs/heads/${ref}`, sha: main.object.sha });
+    say("Asked the Pi. It checks every minute…");
+    const poll = setInterval(async () => {
+      try {
+        const pending = await api("GET", "git/matching-refs/heads/req/");
+        if (pending.some(r => r.ref.endsWith(ref))) {
+          if (Date.now() - asked > 3 * 60000) { clearInterval(poll); b.disabled = false; say("No answer from the Pi after 3 min. Is it online? (It ignores the request after 10 min.)"); }
+          return;
+        }
+        clearInterval(poll);
+        say(`The Pi sent the restart at ${fmtHM(Date.now() / 1000)}. Give it a few minutes; the result shows in Events.`);
+        setTimeout(() => { b.disabled = false; }, 5 * 60000);
+      } catch { /* try again on the next tick */ }
+    }, 10000);
+  } catch (e) {
+    b.disabled = false;
+    say(e.status === 403 || e.status === 404 || e.status === 422
+      ? "This token can only read. To restart, edit it on GitHub and set Contents to “Read and write”."
+      : "Couldn't ask the Pi: " + e.message);
+  }
+});
+let speedPoll = null;
+$("speedrun").onclick = async () => {
+  const msg = t => $("speedmsg").textContent = t;
+  if (DEMO) return msg("Not available in demo mode.");
+  $("speedrun").disabled = true;
+  try {
+    const main = await api("GET", "git/ref/heads/main");
+    const asked = Date.now();
+    await api("POST", "git/refs", { ref: `refs/heads/req/speedtest-${asked}`, sha: main.object.sha });
+    msg("Asked the Pi. It checks every minute…");
+    const before = speeds.length ? speeds[speeds.length - 1].t : 0;
+    clearInterval(speedPoll);
+    speedPoll = setInterval(async () => {
+      try {
+        if (Date.now() - asked > 6 * 60000) { clearInterval(speedPoll); $("speedrun").disabled = false; return msg("No answer from the Pi after 6 min. Is it online?"); }
+        const pending = await api("GET", "git/matching-refs/heads/req/");
+        if (pending.length) return;
+        const sp = await gh("speedtests.jsonl");
+        const all = (sp || "").split("\n").map(parseLine).filter(Boolean);
+        if (all.some(r => r.t > before && r.trigger === "dashboard")) {
+          clearInterval(speedPoll); $("speedrun").disabled = false; msg("Done."); speeds = all.sort((a, b) => a.t - b.t); drawSpeed();
+        } else msg("The Pi is running the test (about 30 s), then uploading…");
+      } catch { /* try again on the next tick */ }
+    }, 10000);
+  } catch (e) {
+    $("speedrun").disabled = false;
+    msg(e.status === 403 || e.status === 404 || e.status === 422
+      ? "This token can only read. To start tests, edit it on GitHub and set Contents to “Read and write”."
+      : "Couldn't ask the Pi: " + e.message);
+  }
+};
+
+</script>
+</body>
+</html>
